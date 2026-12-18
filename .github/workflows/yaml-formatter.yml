@@ -1,0 +1,91 @@
+---
+name: YAML Formatter
+on:
+  push:
+    branches: [develop, feature/*, bugfix/*, hotfix/*]
+  pull_request:
+    branches: [develop]
+  workflow_call:
+    secrets:
+      yaml_formatter_token:
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: yaml-formatter-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: false
+jobs:
+  formatter:
+    name: runner / yamlfix
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check formatter token availability
+        id: formatter_token
+        env:
+          YAML_FORMATTER_TOKEN: ${{ secrets.yaml_formatter_token }}
+        run: |
+          if [[ -n "$YAML_FORMATTER_TOKEN" ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v7
+        with:
+          token: ${{ secrets.yaml_formatter_token || github.token }}
+          ref: >-
+            ${{ github.event_name == 'pull_request' &&
+                github.event.pull_request.head.repo.full_name == github.repository
+            &&
+                github.head_ref || github.ref }}
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Install yamlfix
+        run: |
+          python -m pip install --upgrade pip
+          pip install yamlfix
+      - name: Check formatting on fork pull requests
+        if: >-
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name != github.repository
+        run: yamlfix --check .
+      - name: Check formatting without a write token
+        if: >-
+          steps.formatter_token.outputs.available == 'false' &&
+          (github.event_name != 'pull_request' ||
+           github.event.pull_request.head.repo.full_name == github.repository)
+        run: yamlfix --check .
+      - name: Check files using yamlfix
+        id: yamlfix_check
+        if: >-
+          steps.formatter_token.outputs.available == 'true' &&
+          (github.event_name != 'pull_request' ||
+           github.event.pull_request.head.repo.full_name == github.repository)
+        run: |
+          if yamlfix --check .; then
+            echo "is_formatted=false" >> $GITHUB_OUTPUT
+          else
+            echo "is_formatted=true" >> $GITHUB_OUTPUT
+          fi
+        continue-on-error: true
+      - name: Format files with yamlfix
+        if: >-
+          steps.yamlfix_check.outputs.is_formatted == 'true' &&
+          steps.formatter_token.outputs.available == 'true' &&
+          (github.event_name != 'pull_request' ||
+           github.event.pull_request.head.repo.full_name == github.repository)
+        run: yamlfix .
+      - name: Commit changes
+        if: >-
+          steps.yamlfix_check.outputs.is_formatted == 'true' &&
+          steps.formatter_token.outputs.available == 'true' &&
+          (github.event_name != 'pull_request' ||
+           github.event.pull_request.head.repo.full_name == github.repository)
+        run: |-
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add .
+          git commit -m ":art: Format YAML files with yamlfix"
+          git push origin "HEAD:${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
