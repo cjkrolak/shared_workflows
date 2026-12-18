@@ -1,0 +1,122 @@
+---
+name: SonarQube monitoring
+description: Create GitHub issues for SonarQube Cloud findings
+inputs:
+  project_key:
+    description: SonarQube Cloud project key
+    required: true
+  branch:
+    description: Branch to query in SonarQube Cloud
+    default: develop
+  impact_severities:
+    description: Comma-separated SonarQube Cloud impact severities
+    default: BLOCKER,HIGH
+  sonar_token:
+    description: SonarQube Cloud token
+    required: true
+  github_token:
+    description: GitHub token with issues write permission
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Validate required configuration
+      shell: bash
+      env:
+        PROJECT_KEY: ${{ inputs.project_key }}
+        BRANCH: ${{ inputs.branch }}
+        IMPACT_SEVERITIES: ${{ inputs.impact_severities }}
+        SONAR_TOKEN: ${{ inputs.sonar_token }}
+        GH_TOKEN: ${{ inputs.github_token }}
+      run: |
+        if [ -z "$PROJECT_KEY" ] || [ -z "$BRANCH" ] || \
+           [ -z "$IMPACT_SEVERITIES" ] || [ -z "$SONAR_TOKEN" ] || \
+           [ -z "$GH_TOKEN" ]; then
+          echo "::error::Project key, branch, severities and tokens are required."
+          exit 1
+        fi
+    - name: Ensure sonarqube label exists
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github_token }}
+        GH_REPO: ${{ github.repository }}
+      run: |
+        gh label create sonarqube \
+          --repo "$GH_REPO" \
+          --color "4E9BCD" \
+          --description "Imported from SonarQube Cloud" \
+          --force
+    - name: Create GitHub issues for open SonarQube Cloud findings
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github_token }}
+        GH_REPO: ${{ github.repository }}
+        SONAR_TOKEN: ${{ inputs.sonar_token }}
+        SONAR_HOST_URL: https://sonarcloud.io
+        PROJECT_KEY: ${{ inputs.project_key }}
+        BRANCH: ${{ inputs.branch }}
+        IMPACT_SEVERITIES: ${{ inputs.impact_severities }}
+      run: |-
+        set -euo pipefail
+        existing_file=$(mktemp)
+        trap 'rm -f "$existing_file"' EXIT
+        gh api --paginate \
+          "repos/$GH_REPO/issues?state=all&per_page=100" \
+          --jq '.[] | select(.pull_request == null) | .body // ""' \
+          > "$existing_file"
+        page=1
+        page_size=500
+        while :; do
+          response=$(curl -sfG \
+            --user "$SONAR_TOKEN:" \
+            "$SONAR_HOST_URL/api/issues/search" \
+            --data-urlencode "projects=$PROJECT_KEY" \
+            --data-urlencode "branch=$BRANCH" \
+            --data-urlencode "issueStatuses=OPEN,CONFIRMED" \
+            --data-urlencode "impactSeverities=$IMPACT_SEVERITIES" \
+            --data-urlencode "ps=$page_size" \
+            --data-urlencode "p=$page")
+          count=$(echo "$response" | jq -e '.issues | arrays | length')
+          if [ "$count" -eq 0 ]; then
+            break
+          fi
+          echo "$response" | jq -c '.issues[]' | while IFS= read -r issue; do
+            key=$(echo "$issue" | jq -r '.key')
+            marker="<!-- sonar-issue-key:$key -->"
+            if grep -qxF -- "$marker" "$existing_file"; then
+              continue
+            fi
+            severity=$(echo "$issue" | jq -r '
+              ([.impacts[]?.severity]
+               | sort_by(
+                   {"INFO":0,"LOW":1,"MEDIUM":2,"HIGH":3,"BLOCKER":4}[.]
+                 )
+               | last) // .severity // "UNKNOWN"
+            ')
+            message=$(echo "$issue" | jq -r '.message')
+            rule=$(echo "$issue" | jq -r '.rule')
+            file=$(echo "$issue" | jq -r '.component | sub("^[^:]+:"; "")')
+            line=$(echo "$issue" | jq -r '.line // .textRange.startLine // "N/A"')
+            issue_url="$SONAR_HOST_URL/project/issues"
+            issue_url="$issue_url?id=$(jq -rn --arg v "$PROJECT_KEY" '$v | @uri')"
+            issue_url="$issue_url&branch=$(jq -rn --arg v "$BRANCH" '$v | @uri')"
+            issue_url="$issue_url&open=$(jq -rn --arg v "$key" '$v | @uri')"
+            body=$(printf '%s\n%s\n%s\n\n%s\n\n%s\n' \
+              "Rule: \`$rule\`" \
+              "File: \`$file\` (line $line)" \
+              "Branch: \`$BRANCH\`" \
+              "SonarQube Cloud: $issue_url" \
+              "$marker")
+            gh issue create \
+              --repo "$GH_REPO" \
+              --title "[$severity] $message" \
+              --body "$body" \
+              --label sonarqube
+            echo "$marker" >> "$existing_file"
+          done
+          total=$(echo "$response" | jq -er '.paging.total // .total')
+          if [ $((page * page_size)) -ge "$total" ]; then
+            break
+          fi
+          page=$((page + 1))
+        done

@@ -12,6 +12,10 @@ maintaining, testing, or documenting those actions.
   `yamllint --config-file .yamllint <changed-yaml-files>`.
 - Fix reported lint errors and warnings before considering the change complete.
 - Validate workflow and action syntax with available project checks.
+- Expose shared logic as composite actions so callers can check out this
+  repository using `${{ vars.SHARED_ACTION_BRANCH || 'main' }}` as the ref and
+  invoke the action by a literal local path. Keep reusable workflow entry
+  points compatible and backed by the same implementation.
 
 ## Tests
 
@@ -25,5 +29,7 @@ maintaining, testing, or documenting those actions.
 - Document every action in `docs/` and keep its documentation in sync with its
   interface and behavior.
 - Include a YAML example showing how a calling repository uses the action.
+- Show the variable-selected checkout and `main` fallback in caller examples;
+  never put expressions in a `uses` reference.
 - Document any required repository variables and secrets, including their
   purpose and where they must be configured.
