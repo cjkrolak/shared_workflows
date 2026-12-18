@@ -68,7 +68,7 @@ runs:
         page_size=500
         while :; do
           response=$(curl -sfG \
-            --user "$SONAR_TOKEN:" \
+            --header "Authorization: Bearer $SONAR_TOKEN" \
             "$SONAR_HOST_URL/api/issues/search" \
             --data-urlencode "projects=$PROJECT_KEY" \
             --data-urlencode "branch=$BRANCH" \
