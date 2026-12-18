@@ -83,7 +83,7 @@ runs:
           echo "$response" | jq -c '.issues[]' | while IFS= read -r issue; do
             key=$(echo "$issue" | jq -r '.key')
             marker="<!-- sonar-issue-key:$key -->"
-            if grep -qxF -- "$marker" "$existing_file"; then
+            if grep -qF -- "$marker" "$existing_file"; then
               continue
             fi
             severity=$(echo "$issue" | jq -r '
