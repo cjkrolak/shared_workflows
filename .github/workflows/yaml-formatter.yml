@@ -66,4 +66,4 @@ jobs:
           git config --local user.name "GitHub Action"
           git add .
           git commit -m ":art: Format YAML files with yamlfix"
-          git push origin HEAD:${{ github.head_ref || github.ref_name }}
+          git push origin "HEAD:${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
