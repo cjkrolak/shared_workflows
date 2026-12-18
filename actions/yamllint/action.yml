@@ -1,0 +1,21 @@
+---
+name: YAML lint
+description: Lint the calling repository using its yamllint configuration
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v7
+      with:
+        path: caller
+    - uses: actions/setup-python@v7
+      with:
+        python-version: '3.13'
+    - name: Install dependencies
+      shell: bash
+      run: |
+        python -m pip install --upgrade pip
+        pip install yamllint
+    - name: Lint YAML files with yamllint
+      shell: bash
+      working-directory: caller
+      run: yamllint --config-file .yamllint .

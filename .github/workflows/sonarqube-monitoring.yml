@@ -1,0 +1,42 @@
+---
+name: SonarQube monitoring
+on:
+  workflow_call:
+    inputs:
+      project_key:
+        description: SonarQube Cloud project key
+        required: true
+        type: string
+      branch:
+        description: Branch to query in SonarQube Cloud
+        default: develop
+        type: string
+      impact_severities:
+        description: Comma-separated SonarQube Cloud impact severities
+        default: BLOCKER,HIGH
+        type: string
+    secrets:
+      sonar_token:
+        required: true
+permissions:
+  issues: write
+concurrency:
+  group: sonarqube-monitoring
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: shared-workflows
+          persist-credentials: false
+      - uses: ./shared-workflows/actions/sonarqube-monitoring
+        with:
+          project_key: ${{ inputs.project_key }}
+          branch: ${{ inputs.branch }}
+          impact_severities: ${{ inputs.impact_severities }}
+          sonar_token: ${{ secrets.sonar_token }}
+          github_token: ${{ github.token }}
