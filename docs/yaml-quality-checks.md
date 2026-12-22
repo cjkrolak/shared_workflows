@@ -5,9 +5,9 @@ This repository provides two GitHub composite actions:
 - [yamllint](../actions/yamllint/action.yml) checks YAML using the calling
   repository's `.yamllint` configuration.
 - [yaml-formatter](../actions/yaml-formatter/action.yml) checks YAML
-  formatting and commits `yamlfix` changes to same-repository branches when a
-  write-capable token is provided. Otherwise it only checks formatting. Fork
-  pull requests are always check-only.
+  formatting and commits `yamlfix` changes for same-repository pull requests,
+  branch pushes, and manual branch runs when a write-capable token is provided.
+  Otherwise it only checks formatting.
 
 ## Reuse in another repository
 
@@ -54,12 +54,14 @@ jobs:
 ```
 
 The calling repository must include a `.yamllint` configuration for the lint
-action. Each action checks out the calling repository into `caller`, separate
-from the shared action checkout, and runs its checks there. The formatter uses
-yamlfix defaults. If formatting fails, the
-formatter checks the issue and exits unsuccessfully unless a
-`yaml_formatter_token` is provided. With that secret, it formats and pushes
-changes; repository rules or branch protection must permit the push.
+action; you can start with this repository's [configuration](../.yamllint).
+Each action checks out the calling repository into `caller`, separate from the
+shared action checkout, and runs its checks there. The formatter uses yamlfix
+defaults. Without `yaml_formatter_token`, it fails when formatting is needed.
+With that secret, it formats and pushes changes on the supported branch events;
+repository rules or branch protection must permit the push. Fork pull requests,
+tag pushes, scheduled runs, and other events are check-only even if a token is
+provided. The write token is not used for their checkout.
 
 ### Create the formatter token
 
@@ -80,9 +82,29 @@ push to the calling repository:
 6. Pass that repository secret to the action as shown above.
 
 The secret is optional: without it, the formatter only checks and never pushes.
-Fork pull requests always remain check-only and do not receive this secret.
+GitHub does not normally pass repository secrets to workflows from forks.
 Keep the token private, grant access only to the calling repository, and
 replace it before it expires. A classic personal access token can be used
 instead, but it requires the `repo` and `workflow` scopes.
 
-The existing reusable workflow entry points remain available with literal refs.
+## Reusable workflows
+
+The workflows in this repository run the same composite actions on their own
+push and pull request events. Other repositories may also call them as reusable
+workflows, with a literal ref:
+
+```yaml
+name: YAML quality
+on: [push, pull_request]
+jobs:
+  lint:
+    uses: cjkrolak/shared_workflows/.github/workflows/yamllint.yml@main
+  format:
+    uses: cjkrolak/shared_workflows/.github/workflows/yaml-formatter.yml@main
+    secrets:
+      yaml_formatter_token: ${{ secrets.YAML_FORMATTER_TOKEN }}
+```
+
+The formatter secret is optional here too; omit `secrets` for check-only use.
+Reusable workflow calls cannot use `SHARED_ACTION_BRANCH` in `uses`; use the
+composite action example above to select a ref with that variable.

@@ -8,21 +8,32 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Check formatter token availability
-      id: formatter_token
+    - name: Determine formatter mode
+      id: formatter_mode
       shell: bash
       env:
         YAML_FORMATTER_TOKEN: ${{ inputs.yaml_formatter_token }}
+        EVENT_NAME: ${{ github.event_name }}
+        HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+        REPOSITORY: ${{ github.repository }}
+        REF_TYPE: ${{ github.ref_type }}
       run: |
-        if [[ -n "$YAML_FORMATTER_TOKEN" ]]; then
-          echo "available=true" >> "$GITHUB_OUTPUT"
+        if [[ -n "$YAML_FORMATTER_TOKEN" ]] &&
+           { [[ "$EVENT_NAME" == "pull_request" &&
+                "$HEAD_REPOSITORY" == "$REPOSITORY" ]] ||
+             [[ "$EVENT_NAME" =~ ^(push|workflow_dispatch)$ &&
+                "$REF_TYPE" == "branch" ]]; }; then
+          echo "write=true" >> "$GITHUB_OUTPUT"
         else
-          echo "available=false" >> "$GITHUB_OUTPUT"
+          echo "write=false" >> "$GITHUB_OUTPUT"
         fi
     - uses: actions/checkout@v7
       with:
         path: caller
-        token: ${{ inputs.yaml_formatter_token || github.token }}
+        token: >-
+          ${{ steps.formatter_mode.outputs.write == 'true' &&
+              inputs.yaml_formatter_token || github.token }}
+        persist-credentials: ${{ steps.formatter_mode.outputs.write == 'true' }}
         ref: >-
           ${{ github.event_name == 'pull_request' &&
               github.event.pull_request.head.repo.full_name == github.repository
@@ -37,27 +48,14 @@ runs:
       run: |
         python -m pip install --upgrade pip
         pip install yamlfix
-    - name: Check formatting on fork pull requests
-      if: >-
-        github.event_name == 'pull_request' &&
-        github.event.pull_request.head.repo.full_name != github.repository
-      shell: bash
-      working-directory: caller
-      run: yamlfix --check .
-    - name: Check formatting without a write token
-      if: >-
-        steps.formatter_token.outputs.available == 'false' &&
-        (github.event_name != 'pull_request' ||
-         github.event.pull_request.head.repo.full_name == github.repository)
+    - name: Check formatting without push access
+      if: steps.formatter_mode.outputs.write != 'true'
       shell: bash
       working-directory: caller
       run: yamlfix --check .
     - name: Check files using yamlfix
       id: yamlfix_check
-      if: >-
-        steps.formatter_token.outputs.available == 'true' &&
-        (github.event_name != 'pull_request' ||
-         github.event.pull_request.head.repo.full_name == github.repository)
+      if: steps.formatter_mode.outputs.write == 'true'
       shell: bash
       working-directory: caller
       run: |
@@ -70,18 +68,14 @@ runs:
     - name: Format files with yamlfix
       if: >-
         steps.yamlfix_check.outputs.is_formatted == 'true' &&
-        steps.formatter_token.outputs.available == 'true' &&
-        (github.event_name != 'pull_request' ||
-         github.event.pull_request.head.repo.full_name == github.repository)
+        steps.formatter_mode.outputs.write == 'true'
       shell: bash
       working-directory: caller
       run: yamlfix .
     - name: Commit changes
       if: >-
         steps.yamlfix_check.outputs.is_formatted == 'true' &&
-        steps.formatter_token.outputs.available == 'true' &&
-        (github.event_name != 'pull_request' ||
-         github.event.pull_request.head.repo.full_name == github.repository)
+        steps.formatter_mode.outputs.write == 'true'
       shell: bash
       working-directory: caller
       run: |-
