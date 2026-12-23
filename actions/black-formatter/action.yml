@@ -76,7 +76,7 @@ runs:
         REF_NAME: ${{ github.ref_name }}
         HEAD_REF: ${{ github.head_ref }}
         GH_TOKEN: ${{ inputs.black_formatter_token }}
-      run: |
+      run: |-
         git config --local user.email "action@github.com"
         git config --local user.name "GitHub Action"
         git add .
