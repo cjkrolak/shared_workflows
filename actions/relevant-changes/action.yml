@@ -1,0 +1,49 @@
+---
+name: Relevant changes
+description: Detect added or modified files in a pull request targeting develop
+inputs:
+  file_type:
+    description: File type to check, either python or yaml
+    required: true
+outputs:
+  changed:
+    description: Whether the pull request has relevant added or modified files
+    value: ${{ steps.diff.outputs.changed || 'false' }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v7
+      if: >-
+        github.event_name == 'pull_request' &&
+        github.event.pull_request.base.ref == 'develop'
+      with:
+        path: caller
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Check pull request changes
+      id: diff
+      if: >-
+        github.event_name == 'pull_request' &&
+        github.event.pull_request.base.ref == 'develop'
+      shell: bash
+      working-directory: caller
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        FILE_TYPE: ${{ inputs.file_type }}
+      run: |
+        case "$FILE_TYPE" in
+          python) patterns=('*.py' '*.pyi' '*.ipynb') ;;
+          yaml) patterns=('*.yml' '*.yaml') ;;
+          *) echo "Unsupported file type: $FILE_TYPE" >&2; exit 1 ;;
+        esac
+        if git diff --quiet --no-renames --diff-filter=AM \
+            "$BASE_SHA...$HEAD_SHA" -- "${patterns[@]}"; then
+          echo "changed=false" >> "$GITHUB_OUTPUT"
+        else
+          status=$?
+          if [[ "$status" -ne 1 ]]; then
+            exit "$status"
+          fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+        fi

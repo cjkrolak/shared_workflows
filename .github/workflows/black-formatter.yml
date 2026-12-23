@@ -1,10 +1,9 @@
 ---
 name: Black Formatter
 on:
-  push:
-    branches: [develop, feature/*, bugfix/*, hotfix/*]
   pull_request:
     branches: [develop]
+    paths: ['**/*.py', '**/*.pyi', '**/*.ipynb']
   workflow_call:
     secrets:
       black_formatter_token:
@@ -17,6 +16,9 @@ concurrency:
 jobs:
   formatter:
     name: runner / black
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.base.ref == 'develop'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -25,6 +27,11 @@ jobs:
           ref: ${{ job.workflow_sha }}
           path: shared-workflows
           persist-credentials: false
+      - uses: ./shared-workflows/actions/relevant-changes
+        id: changes
+        with:
+          file_type: python
       - uses: ./shared-workflows/actions/black-formatter
+        if: steps.changes.outputs.changed == 'true'
         with:
           black_formatter_token: ${{ secrets.black_formatter_token }}
