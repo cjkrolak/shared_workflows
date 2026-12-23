@@ -1,0 +1,30 @@
+---
+name: Black Formatter
+on:
+  push:
+    branches: [develop, feature/*, bugfix/*, hotfix/*]
+  pull_request:
+    branches: [develop]
+  workflow_call:
+    secrets:
+      black_formatter_token:
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: black-formatter-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: false
+jobs:
+  formatter:
+    name: runner / black
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: shared-workflows
+          persist-credentials: false
+      - uses: ./shared-workflows/actions/black-formatter
+        with:
+          black_formatter_token: ${{ secrets.black_formatter_token }}
