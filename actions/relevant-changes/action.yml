@@ -31,7 +31,7 @@ runs:
         BASE_SHA: ${{ github.event.pull_request.base.sha }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         FILE_TYPE: ${{ inputs.file_type }}
-      run: |
+      run: |-
         case "$FILE_TYPE" in
           python) patterns=('*.py' '*.pyi' '*.ipynb') ;;
           yaml) patterns=('*.yml' '*.yaml') ;;
