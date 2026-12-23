@@ -13,6 +13,12 @@ and opens a pull request against `develop` instead of pushing directly.
 Other supported branch events push to the source branch. Repository rules and
 branch protection must permit these operations.
 
+The examples below run only for pull requests into `develop` that add or
+modify Python files (`.py`, `.pyi`) or Jupyter notebooks (`.ipynb`).
+When triggered, Black checks the whole repository. The composite action can
+also be used on other events if a caller deliberately configures them.
+The [relevant-changes action](yaml-quality-checks.md) skips deletion-only PRs.
+
 ## Reuse in another repository
 
 Optionally set the calling repository's `SHARED_ACTION_BRANCH` variable as
@@ -22,10 +28,9 @@ Add a workflow under `.github/workflows/`:
 ```yaml
 name: Black formatter
 on:
-  push:
-    branches: [develop, 'feature/**', 'bugfix/**', 'hotfix/**']
   pull_request:
     branches: [develop]
+    paths: ['**/*.py', '**/*.pyi', '**/*.ipynb']
 jobs:
   format:
     runs-on: ubuntu-latest
@@ -41,7 +46,12 @@ jobs:
           ref: ${{ vars.SHARED_ACTION_BRANCH || 'main' }}
           path: shared-workflows
           persist-credentials: false
+      - uses: ./shared-workflows/actions/relevant-changes
+        id: changes
+        with:
+          file_type: python
       - uses: ./shared-workflows/actions/black-formatter
+        if: steps.changes.outputs.changed == 'true'
         with:
           black_formatter_token: ${{ secrets.BLACK_FORMATTER_TOKEN }}
 ```
@@ -50,15 +60,20 @@ For write access, create a fine-grained personal access token limited to the
 calling repository with **Contents: Read and write** and **Pull requests: Read
 and write** permissions. Configure it as `BLACK_FORMATTER_TOKEN` under the
 calling repository's **Settings → Secrets and variables → Actions → Secrets**.
-The pull request permission is needed for `develop` pushes. Omit the input
-and secret for check-only operation. GitHub does not normally pass repository
-secrets to workflows from forks.
+The pull request permission is needed if the action is used on `develop`
+pushes. Omit the input and secret for check-only operation. GitHub does not
+normally pass repository secrets to workflows from forks.
 
 ## Reusable workflow
 
 Alternatively, call the reusable workflow with a literal ref:
 
 ```yaml
+name: Black formatter
+on:
+  pull_request:
+    branches: [develop]
+    paths: ['**/*.py', '**/*.pyi', '**/*.ipynb']
 jobs:
   format:
     uses: cjkrolak/shared_workflows/.github/workflows/black-formatter.yml@main

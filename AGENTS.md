@@ -16,6 +16,10 @@ maintaining, testing, or documenting those actions.
   repository using `${{ vars.SHARED_ACTION_BRANCH || 'main' }}` as the ref and
   invoke the action by a literal local path. Keep reusable workflow entry
   points compatible and backed by the same implementation.
+- For file-specific checks, trigger on pull requests targeting `develop` with
+  relevant path filters, and run checks only when relevant files were added or
+  modified. Keep the checks repository-wide rather than restricting them to
+  changed files. Apply equivalent gating to reusable workflow callers.
 
 ## Tests
 

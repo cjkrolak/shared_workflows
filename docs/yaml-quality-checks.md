@@ -9,6 +9,18 @@ This repository provides two GitHub composite actions:
   branch pushes, and manual branch runs when a write-capable token is provided.
   Otherwise it only checks formatting.
 
+The examples run on pull requests into `develop` that add or modify `.yml` or
+`.yaml` files. Both checks scan all YAML files in the calling repository.
+The composite actions can also be used on other events if a caller deliberately
+configures them.
+
+The [relevant-changes](../actions/relevant-changes/action.yml) action provides
+the additional added/modified check: set its required `file_type` input to
+`yaml` or `python`, and run the check when its `changed` output is `true`.
+It returns `false` outside pull requests into `develop` and requires only
+read access to repository contents. GitHub path filters can also start a
+workflow for deleted files; this action skips the check for deletion-only PRs.
+
 ## Reuse in another repository
 
 Optionally set `SHARED_ACTION_BRANCH` as described in the
@@ -19,8 +31,8 @@ workflow under `.github/workflows/`:
 name: YAML quality
 on:
   pull_request:
-  push:
-    branches: [develop, main]
+    branches: [develop]
+    paths: ['**/*.yml', '**/*.yaml']
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -33,7 +45,12 @@ jobs:
           ref: ${{ vars.SHARED_ACTION_BRANCH || 'main' }}
           path: shared-workflows
           persist-credentials: false
+      - uses: ./shared-workflows/actions/relevant-changes
+        id: changes
+        with:
+          file_type: yaml
       - uses: ./shared-workflows/actions/yamllint
+        if: steps.changes.outputs.changed == 'true'
   format:
     runs-on: ubuntu-latest
     permissions:
@@ -48,7 +65,12 @@ jobs:
           ref: ${{ vars.SHARED_ACTION_BRANCH || 'main' }}
           path: shared-workflows
           persist-credentials: false
+      - uses: ./shared-workflows/actions/relevant-changes
+        id: changes
+        with:
+          file_type: yaml
       - uses: ./shared-workflows/actions/yaml-formatter
+        if: steps.changes.outputs.changed == 'true'
         with:
           yaml_formatter_token: ${{ secrets.YAML_FORMATTER_TOKEN }}
 ```
@@ -89,13 +111,16 @@ instead, but it requires the `repo` and `workflow` scopes.
 
 ## Reusable workflows
 
-The workflows in this repository run the same composite actions on their own
-push and pull request events. Other repositories may also call them as reusable
-workflows, with a literal ref:
+The workflows in this repository run the same composite actions for relevant
+pull requests into `develop`. Other repositories may also call them as reusable
+workflows, with a literal ref and matching caller-side path filters:
 
 ```yaml
 name: YAML quality
-on: [push, pull_request]
+on:
+  pull_request:
+    branches: [develop]
+    paths: ['**/*.yml', '**/*.yaml']
 jobs:
   lint:
     uses: cjkrolak/shared_workflows/.github/workflows/yamllint.yml@main
