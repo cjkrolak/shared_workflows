@@ -25,7 +25,8 @@ steps:
 
 The selected ref runs code with the caller's permissions and any secrets passed
 to the action. Use a protected ref or a full commit SHA. See the
-[YAML checks](docs/yaml-quality-checks.md) and
+[YAML checks](docs/yaml-quality-checks.md),
+[Black formatter](docs/black-formatter.md), and
 [SonarQube monitoring](docs/sonarqube-monitoring.md) guides for complete
 workflows. Existing reusable workflow callers remain supported, but GitHub
 requires a literal ref in `jobs.<job_id>.uses`; the variable-based approach
